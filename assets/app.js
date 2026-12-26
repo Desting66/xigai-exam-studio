@@ -465,7 +465,7 @@
             '<div class="question-stem">' + esc(q.stem) + '</div>' +
             (multi ? '<div class="multi-hint">' + icon("alert") + '本题有多个正确选项。多选、少选、错选均不得分。</div>' : '') +
             '<div class="options ' + (multi ? "is-multi" : "") + '">' + opts + '</div>' +
-            '<div class="question-foot"><button type="button" class="btn btn-ghost" data-action="exam-prev"' + (idx === 0 ? " disabled" : "") + '>' + icon("arrowLeft") + '上一题</button><span class="keyboard-hint">快捷键：1–4 选择 · ← → 翻题</span><button type="button" class="btn ' + (idx === total - 1 ? "btn-primary" : "btn-dark") + '" data-action="exam-next">' + (idx === total - 1 ? "检查并交卷" : "下一题") + icon("arrowRight") + '</button></div>' +
+            '<div class="question-foot"><button type="button" class="btn btn-ghost" data-action="exam-prev"' + (idx === 0 ? " disabled" : "") + '>' + icon("arrowLeft") + '上一题</button><span class="keyboard-hint">快捷键：1–6 选择 · ←/→ 翻题 · Enter 下一题</span><button type="button" class="btn ' + (idx === total - 1 ? "btn-primary" : "btn-dark") + '" data-action="exam-next">' + (idx === total - 1 ? "检查并交卷" : "下一题") + icon("arrowRight") + '</button></div>' +
           '</section>' +
         '</div>' +
         '<aside class="exam-side"><div class="answer-sheet"><div class="sheet-head"><div><span class="section-kicker">ANSWER SHEET</span><h2>答题卡</h2></div><span class="sheet-count">' + answered + '/' + total + '</span></div>' + palette + '<div class="sheet-legend"><span><i class="lg answered"></i>已答</span><span><i class="lg flagged"></i>标记</span><span><i class="lg current"></i>当前</span></div><button type="button" class="btn btn-primary btn-block" data-action="exam-submit">' + icon("check") + '交卷并评分</button><p class="sheet-tip">未作答的题目按错误计入，并在交卷后自动收入错题本。</p></div></aside>' +
@@ -488,7 +488,42 @@
       exam.answers[qid] = [index];
     }
     persist();
-    render(true);
+    syncExamOptionButtons();
+    updateExamChrome();
+    if (document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("option-btn")) document.activeElement.blur();
+  }
+
+  // Smooth exam updates: only the affected classes / counters change. No page
+  // rebuild, no entry animation, no scroll jump while choosing an option.
+  function syncExamOptionButtons() {
+    var exam = currentExam();
+    if (!exam) return;
+    var q = QBYID[exam.questionIds[exam.currentIndex]];
+    var selected = E.normalizeAnswer(exam.answers[q.id]);
+    document.querySelectorAll(".exam-view .question-card .option-btn").forEach(function (btn) {
+      var on = selected.indexOf(Number(btn.dataset.index)) !== -1;
+      btn.classList.toggle("is-selected", on);
+      btn.setAttribute("aria-pressed", String(on));
+    });
+  }
+
+  function updateExamChrome() {
+    var exam = currentExam();
+    if (!exam) return;
+    var total = exam.questionIds.length;
+    var answered = examAnsweredCount(exam);
+    var countEl = document.querySelector(".exam-progressline span b");
+    if (countEl) countEl.textContent = String(answered);
+    var barEl = document.querySelector(".exam-progressline .exam-longbar i");
+    if (barEl) barEl.style.width = pct(answered, total) + "%";
+    var sheetCount = document.querySelector(".exam-view .answer-sheet .sheet-count");
+    if (sheetCount) sheetCount.textContent = answered + "/" + total;
+    document.querySelectorAll(".exam-view .palette-btn").forEach(function (btn, i) {
+      var id = exam.questionIds[i];
+      var flags = { "is-answered": hasAnswer(exam.answers[id]), "is-current": i === exam.currentIndex, "is-flagged": !!exam.flagged[id] };
+      Object.keys(flags).forEach(function (name) { btn.classList.toggle(name, flags[name]); });
+      btn.setAttribute("aria-label", "第" + (i + 1) + "题，" + (flags["is-answered"] ? "已作答" : "未作答") + (flags["is-flagged"] ? "，已标记" : ""));
+    });
   }
 
   function gotoExamQuestion(index) {
@@ -496,8 +531,14 @@
     if (!exam) return;
     exam.currentIndex = Math.max(0, Math.min(index, exam.questionIds.length - 1));
     persist();
-    render();
-    window.scrollTo(0, 0);
+    // Swap only the question card; keep the page shell, sidebar and scroll stable.
+    var tpl = document.createElement("template");
+    tpl.innerHTML = renderExam();
+    var freshCard = tpl.content.querySelector(".question-card");
+    var oldCard = document.querySelector(".exam-view .question-card");
+    if (freshCard && oldCard) oldCard.replaceWith(freshCard);
+    updateExamChrome();
+    if (window.scrollY > 72) window.scrollTo(0, 0);
   }
 
   function requestSubmitExam() {
@@ -599,6 +640,80 @@
     '</div>';
   }
 
+  // Practice mode is also updated locally: selecting/toggling an option only
+  // flips the affected button classes; confirming swaps the question card and
+  // side progress in place, keeping the action button in the same position.
+  function selectPracticeOption(index) {
+    var p = ui.practice;
+    if (!p || p.checked) return;
+    var q = QBYID[p.ids[p.index]];
+    if (!q || index < 0 || index >= q.options.length) return;
+    if (q.type === "multi") {
+      var cur = E.normalizeAnswer(p.selected);
+      var pos = cur.indexOf(index);
+      if (pos === -1) cur.push(index); else cur.splice(pos, 1);
+      p.selected = cur.sort(function (a, b) { return a - b; });
+    } else {
+      p.selected = [index];
+    }
+    document.querySelectorAll(".practice-view .question-card .option-btn").forEach(function (btn) {
+      var on = p.selected.indexOf(Number(btn.dataset.index)) !== -1;
+      btn.classList.toggle("is-selected", on);
+      btn.setAttribute("aria-pressed", String(on));
+    });
+    var checkBtn = document.querySelector(".practice-view [data-action='check-practice']");
+    if (checkBtn) checkBtn.disabled = !p.selected.length;
+    if (document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("option-btn")) document.activeElement.blur();
+  }
+
+  function refreshPracticeRegions() {
+    var p = ui.practice;
+    if (!p || p.finished) return;
+    var tpl = document.createElement("template");
+    tpl.innerHTML = renderPractice();
+    var freshCard = tpl.content.querySelector(".question-card");
+    var oldCard = document.querySelector(".practice-view .question-card");
+    if (freshCard && oldCard) oldCard.replaceWith(freshCard);
+    var freshSide = tpl.content.querySelector(".practice-side-card");
+    var oldSide = document.querySelector(".practice-view .practice-side-card");
+    if (freshSide && oldSide) oldSide.replaceWith(freshSide);
+    var freshTop = tpl.content.querySelector(".practice-topbar");
+    var oldTop = document.querySelector(".practice-view .practice-topbar");
+    if (freshTop && oldTop) oldTop.replaceWith(freshTop);
+  }
+
+  function checkPracticeAnswer() {
+    var p = ui.practice;
+    if (!p || p.checked) return;
+    if (!p.selected.length) { toast("请先选择答案"); return; }
+    var q = QBYID[p.ids[p.index]];
+    p.isCorrect = E.isCorrect(q, p.selected);
+    p.checked = true;
+    p.answered += 1;
+    if (p.isCorrect) p.correctCount += 1; else p.wrongCount += 1;
+    recordOutcome(q.id, p.isCorrect, p.selected, "practice");
+    persist();
+    refreshPracticeRegions();
+    if (p.isCorrect) toast("回答正确，继续保持"); else toast("已收录到错题本，记得回看解析");
+  }
+
+  function nextPracticeQuestion() {
+    var p = ui.practice;
+    if (!p) return;
+    if (p.index >= p.ids.length - 1) {
+      p.finished = true;
+      render();
+      window.scrollTo(0, 0);
+      return;
+    }
+    p.index += 1;
+    p.selected = [];
+    p.checked = false;
+    p.isCorrect = null;
+    refreshPracticeRegions();
+    if (window.scrollY > 0) window.scrollTo(0, 0);
+  }
+
   function renderPractice() {
     if (!ui.practice) return renderPracticeSetup();
     var p = ui.practice;
@@ -645,8 +760,8 @@
           '<div class="question-stem">' + esc(q.stem) + '</div>' +
           (multi ? '<div class="multi-hint">' + icon("alert") + '本题有多个正确选项。选完后点击“确认答案”。</div>' : '') +
           '<div class="options ' + (multi ? "is-multi" : "") + '">' + opts + '</div>' +
+          '<div class="question-foot"><span class="practice-foot-note">' + (p.checked ? '已自动保存 · ' + (p.index === p.ids.length - 1 ? 'Enter 查看总结' : 'Enter 下一题') : '快捷键：1–6 选择 · Enter 确认') + '</span><div class="practice-foot-btns">' + (p.checked ? '<button type="button" class="btn btn-primary" data-action="next-practice">' + (p.index === p.ids.length - 1 ? '完成练习' : '下一题') + icon("arrowRight") + '</button>' : '<button type="button" class="btn btn-primary" data-action="check-practice"' + (selected.length ? '' : ' disabled') + '>' + icon("check") + '确认答案</button>') + '</div></div>' +
           feedback +
-          '<div class="question-foot"><span class="practice-foot-note">' + (p.checked ? '已自动保存答题记录' : '确认后将立即显示正误与解析') + '</span><div class="practice-foot-btns">' + (p.checked ? '<button type="button" class="btn btn-primary" data-action="next-practice">' + (p.index === p.ids.length - 1 ? '完成练习' : '下一题') + icon("arrowRight") + '</button>' : '<button type="button" class="btn btn-primary" data-action="check-practice"' + (selected.length ? '' : ' disabled') + '>' + icon("check") + '确认答案</button>') + '</div></div>' +
         '</section></div>' +
         '<aside class="exam-side"><div class="answer-sheet practice-side-card"><div class="sheet-head"><div><span class="section-kicker">SESSION</span><h2>本次进度</h2></div><span class="sheet-count">' + p.answered + '/' + p.ids.length + '</span></div><div class="practice-meter"><span style="width:' + progress + '%"></span></div><div class="practice-scorebox"><div class="ps-good"><span>答对</span><b>' + p.correctCount + '</b></div><div class="ps-bad"><span>答错</span><b>' + p.wrongCount + '</b></div></div><div class="side-subtitle">题目导航</div><div class="practice-dots">' + dots + '</div><p class="sheet-tip">' + (p.origin === "wrong" || p.origin === "result" ? "重练时答对不会自动移出错题本；确认掌握后，可在反馈中手动移出。" : "本次练习结束后，可以在学习报告中查看正确率。") + '</p></div></aside>' +
       '</div>' +
@@ -909,34 +1024,9 @@
         break;
       }
       case "start-practice": beginPractice({ chapter: ui.practiceSetup.chapter, type: ui.practiceSetup.type, count: ui.practiceSetup.count, label: "自定义随机练习" }); break;
-      case "practice-option": {
-        var p = ui.practice; if (!p || p.checked) break;
-        var qi = Number(el.dataset.index); var q = QBYID[p.ids[p.index]];
-        if (q.type === "multi") {
-          var cur = E.normalizeAnswer(p.selected); var pos = cur.indexOf(qi);
-          if (pos === -1) cur.push(qi); else cur.splice(pos, 1);
-          p.selected = cur.sort(function (a, b) { return a - b; });
-        } else { p.selected = [qi]; }
-        render(true);
-        break;
-      }
-      case "check-practice": {
-        var pp = ui.practice; if (!pp || pp.checked) break;
-        if (!pp.selected.length) { toast("请先选择答案"); break; }
-        var qq = QBYID[pp.ids[pp.index]];
-        pp.isCorrect = E.isCorrect(qq, pp.selected);
-        pp.checked = true; pp.answered += 1;
-        if (pp.isCorrect) pp.correctCount += 1; else pp.wrongCount += 1;
-        recordOutcome(qq.id, pp.isCorrect, pp.selected, "practice");
-        persist(); render(); if (pp.isCorrect) toast("回答正确，继续保持"); else toast("已收录到错题本，记得回看解析");
-        break;
-      }
-      case "next-practice": {
-        var pn = ui.practice; if (!pn) break;
-        if (pn.index >= pn.ids.length - 1) { pn.finished = true; } else { pn.index += 1; pn.selected = []; pn.checked = false; pn.isCorrect = null; }
-        render(); window.scrollTo(0, 0);
-        break;
-      }
+      case "practice-option": selectPracticeOption(Number(el.dataset.index)); break;
+      case "check-practice": checkPracticeAnswer(); break;
+      case "next-practice": nextPracticeQuestion(); break;
       case "practice-goto": {
         var pg = ui.practice; var gi = Number(el.dataset.index);
         if (pg && gi <= pg.index && gi >= 0) { pg.index = gi; pg.selected = []; pg.checked = false; pg.isCorrect = null; render(); window.scrollTo(0, 0); }
@@ -966,7 +1056,11 @@
       }
       case "exam-goto": gotoExamQuestion(Number(el.dataset.index)); break;
       case "toggle-flag": {
-        var ef = currentExam(); if (!ef) break; var fq = ef.questionIds[ef.currentIndex]; ef.flagged = ef.flagged || {}; ef.flagged[fq] = !ef.flagged[fq]; persist(); render(true); break;
+        var ef = currentExam(); if (!ef) break; var fq = ef.questionIds[ef.currentIndex]; ef.flagged = ef.flagged || {}; ef.flagged[fq] = !ef.flagged[fq]; persist();
+        var flagBtn = document.querySelector(".exam-view .flag-btn");
+        if (flagBtn) { var flaggedNow = !!ef.flagged[fq]; flagBtn.classList.toggle("is-on", flaggedNow); flagBtn.setAttribute("aria-pressed", String(flaggedNow)); flagBtn.innerHTML = icon("flag") + (flaggedNow ? "已标记" : "标记"); }
+        updateExamChrome();
+        break;
       }
       case "exam-submit": requestSubmitExam(); break;
       case "exam-exit": persist(); ui.view = "home"; render(); window.scrollTo(0, 0); toast("考试进度已暂存，可随时继续"); break;
@@ -978,7 +1072,7 @@
       case "start-wrong-practice": startWrongPractice(wrongList(ui.wrongFilter).map(function (x) { return x.qid; }), "错题本 · 集中重练"); break;
       case "retry-one": if (el.dataset.qid && saved.wrongBook[el.dataset.qid]) beginPractice({ ids: [el.dataset.qid], origin: "wrong", label: "错题重做" }); break;
       case "remove-wrong": {
-        var rid = el.dataset.qid; if (rid && saved.wrongBook[rid]) { delete saved.wrongBook[rid]; persist(); toast("已移出错题本，继续保持"); if (ui.view === "wrong") render(true); else render(true); }
+        var rid = el.dataset.qid; if (rid && saved.wrongBook[rid]) { delete saved.wrongBook[rid]; persist(); toast("已移出错题本，继续保持"); if (ui.view === "wrong") render(true); else if (ui.view === "practice") { var masteredBtn = document.querySelector(".practice-view .mastered-btn"); if (masteredBtn) masteredBtn.remove(); updateChrome(); } }
         break;
       }
       case "reset-wrong-filter": resetWrongFilter(); break;
@@ -1006,16 +1100,31 @@
 
   function onKeyDown(e) {
     if (ui.modal) { if (e.key === "Escape") closeModal(); return; }
+    if (e.isComposing) return;
     var tag = (e.target && e.target.tagName) || "";
     if (/INPUT|TEXTAREA|SELECT/.test(tag)) return;
+    var nativeActivation = (tag === "BUTTON" || tag === "A") && (e.key === "Enter" || e.key === " ");
+    if (ui.view === "practice" && ui.practice && !ui.practice.finished && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      var pp = ui.practice; var pq = QBYID[pp.ids[pp.index]];
+      var pnum = -1;
+      if (/^[1-6]$/.test(e.key)) pnum = Number(e.key) - 1;
+      else if (/^[a-fA-F]$/.test(e.key)) pnum = "abcdef".indexOf(e.key.toLowerCase());
+      if (pnum >= 0 && pnum < pq.options.length) { e.preventDefault(); selectPracticeOption(pnum); return; }
+      if (e.key === "Enter" && !nativeActivation) {
+        e.preventDefault();
+        if (pp.checked) nextPracticeQuestion(); else if (pp.selected.length) checkPracticeAnswer();
+        return;
+      }
+    }
     if (ui.view === "exam" && saved.activeExam && !saved.activeExam.submitted && !e.ctrlKey && !e.metaKey && !e.altKey) {
       var ex = saved.activeExam; var q = QBYID[ex.questionIds[ex.currentIndex]];
       var num = -1;
-      if (/^[1-4]$/.test(e.key)) num = Number(e.key) - 1;
-      else if (/^[a-dA-D]$/.test(e.key)) num = "abcd".indexOf(e.key.toLowerCase());
+      if (/^[1-6]$/.test(e.key)) num = Number(e.key) - 1;
+      else if (/^[a-fA-F]$/.test(e.key)) num = "abcdef".indexOf(e.key.toLowerCase());
       if (num >= 0 && num < q.options.length) { e.preventDefault(); selectExamOption(num); return; }
       if (e.key === "ArrowLeft") { e.preventDefault(); gotoExamQuestion(Math.max(0, ex.currentIndex - 1)); return; }
       if (e.key === "ArrowRight") { e.preventDefault(); if (ex.currentIndex >= ex.questionIds.length - 1) requestSubmitExam(); else gotoExamQuestion(ex.currentIndex + 1); return; }
+      if (e.key === "Enter" && !nativeActivation) { e.preventDefault(); if (ex.currentIndex >= ex.questionIds.length - 1) requestSubmitExam(); else gotoExamQuestion(ex.currentIndex + 1); return; }
     }
   }
 
