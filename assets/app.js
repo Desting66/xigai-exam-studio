@@ -400,7 +400,7 @@
   }
 
   function explanationHTML(q) {
-    var label = q.source === "course" ? "参考答案与教材出处" : "考点解析";
+    var label = q.source === "course" ? "考点解析与教材出处" : "考点解析";
     return '<div class="explanation' + (q.source === "course" ? " explanation-course" : "") + '"><div class="explanation-head"><span class="explain-label">' + icon("spark") + label + '</span><span class="topic-tag">' + esc(q.topic || "") + '</span></div><p>' + esc(q.explanation) + '</p></div>';
   }
 
@@ -585,7 +585,7 @@
     var available = practiceSetupSummary();
     return '<div class="view page practice-view">' +
       '<header class="page-head"><div><span class="section-kicker">FOCUSED PRACTICE</span><h1>章节练习</h1><p>自己选范围，练完立即看解析。答错的题会自动进入错题本；与正式模考不同，这里每道题确认后即可查看答案。</p></div><div class="page-head-chip">' + icon("pencil") + '<span>即时反馈 · 自动归错</span></div></header>' +
-      '<div class="practice-bank-line">' + bankSwitchHTML("bank-switch-light") + '<span class="bank-switch-note">' + (normalizeBankMode(saved.preferences.bankMode) === "course" ? '课程原题库提供答案与教材页码；需要逐题精讲可切换“精讲巩固题库”。' : normalizeBankMode(saved.preferences.bankMode) === "self" ? '精讲巩固题库的282道题均配有详细考点解析。' : '混合题库合并两套题，每次从当前总题库按蓝图随机抽取。') + '</span></div>' +
+      '<div class="practice-bank-line">' + bankSwitchHTML("bank-switch-light") + '<span class="bank-switch-note">' + (normalizeBankMode(saved.preferences.bankMode) === "course" ? '课程原题库720道均已配逐题解析与教材页码；想进一步梳理易混点可切换“精讲巩固题库”。' : normalizeBankMode(saved.preferences.bankMode) === "self" ? '精讲巩固题库的282道题均配有详细考点解析与易混点说明。' : '混合题库共1002道，每次从当前总题库按蓝图随机抽取。') + '</span></div>' +
       '<div class="practice-setup-grid">' +
         '<section class="setup-card">' +
           '<div class="setup-title"><span class="setup-step">STEP 01</span><h2>定制本次练习</h2></div>' +
