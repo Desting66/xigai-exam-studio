@@ -4,7 +4,9 @@
 
   var C = window.XG_CONFIG;
   var E = window.XG_ENGINE;
-  var BANK = (window.XG_QUESTIONS || []).slice();
+  var SELF_BANK = (window.XG_QUESTIONS || []).slice();
+  var COURSE_BANK = (window.XG_COURSE_QUESTIONS || []).slice();
+  var BANK = SELF_BANK.concat(COURSE_BANK);
   var NOTES = (window.XG_KNOWLEDGE || []).slice();
   var mainEl = document.getElementById("main-content");
   var toastEl = document.getElementById("toast-root");
@@ -26,6 +28,26 @@
   var TYPE_ORDER = ["single", "multi", "judge"];
   var TYPE_LETTER = { single: "单", multi: "多", judge: "判" };
   var MAX_WEIGHT = Math.max.apply(null, C.blueprint.map(function (r) { return r.weight; }));
+  var BANK_LABELS = { course: "课程原题库", self: "精讲巩固题库", mixed: "混合题库" };
+  function normalizeBankMode(mode) {
+    if (mode === "self" || !COURSE_BANK.length) return SELF_BANK.length ? "self" : "course";
+    if (mode === "mixed") return "mixed";
+    return "course";
+  }
+  function activeBank() {
+    var mode = normalizeBankMode(saved.preferences.bankMode);
+    if (mode === "self") return SELF_BANK;
+    if (mode === "mixed") return BANK;
+    return COURSE_BANK;
+  }
+  function bankSwitchHTML(theme) {
+    if (!COURSE_BANK.length) return "";
+    var mode = normalizeBankMode(saved.preferences.bankMode);
+    return '<div class="bank-switch ' + (theme || "") + '" role="group" aria-label="抽题来源"><span class="bank-switch-label">抽题来源</span>' +
+      '<button type="button" data-action="set-bank" data-bank="course" class="' + (mode === "course" ? "active" : "") + '">课程原题库 <b>' + COURSE_BANK.length + '</b></button>' +
+      '<button type="button" data-action="set-bank" data-bank="self" class="' + (mode === "self" ? "active" : "") + '">精讲巩固题库 <b>' + SELF_BANK.length + '</b></button>' +
+      '<button type="button" data-action="set-bank" data-bank="mixed" class="' + (mode === "mixed" ? "active" : "") + '">混合刷题 <b>' + BANK.length + '</b></button></div>';
+  }
 
   /* ------------------------------ 基础工具 ------------------------------ */
 
@@ -93,7 +115,7 @@
   /* ------------------------------ 本地存储 ------------------------------ */
 
   function freshState() {
-    return { version: C.version, history: [], wrongBook: {}, questionStats: {}, activeExam: null };
+    return { version: C.version, history: [], wrongBook: {}, questionStats: {}, activeExam: null, preferences: { bankMode: COURSE_BANK.length ? "course" : "self" } };
   }
 
   function loadState() {
@@ -107,6 +129,7 @@
       base.wrongBook = parsed.wrongBook && typeof parsed.wrongBook === "object" ? parsed.wrongBook : {};
       base.questionStats = parsed.questionStats && typeof parsed.questionStats === "object" ? parsed.questionStats : {};
       base.activeExam = parsed.activeExam || null;
+      base.preferences = { bankMode: normalizeBankMode(parsed.preferences && parsed.preferences.bankMode) };
       return base;
     } catch (err) {
       return base;
@@ -114,6 +137,7 @@
   }
 
   var saved = loadState();
+  saved.preferences.bankMode = normalizeBankMode(saved.preferences.bankMode);
   var storageOK = true;
 
   function persist() {
@@ -259,8 +283,9 @@
           '<div class="eyebrow-light"><span></span>2023年版 · 马克思主义理论研究和建设工程重点教材</div>' +
           '<h1 class="hero-title">把书读薄，<br><em>把题做透。</em></h1>' +
           '<p class="hero-lead">《习近平新时代中国特色社会主义思想概论》智能刷题站。严格按课程抽题策略随机组卷，把每一次练习都变成一次清晰的诊断。</p>' +
+          bankSwitchHTML("bank-switch-dark") +
           '<div class="hero-actions">' + primary + secondary + '</div>' +
-          '<div class="hero-proof"><span>' + icon("check") + '严格按章节权重抽题</span><span>' + icon("check") + '自动评分与逐题解析</span><span>' + icon("check") + '错题自动归档</span></div>' +
+          '<div class="hero-proof"><span>' + icon("check") + '严格按章节权重抽题</span><span>' + icon("check") + '自动评分与逐题回看</span><span>' + icon("check") + '错题自动归档</span></div>' +
         '</div>' +
         '<div class="hero-art" aria-hidden="true">' +
           '<div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="orbit orbit-c"></div>' +
@@ -280,7 +305,7 @@
       '</section>' +
       activeNotice +
       '<section class="quick-stats" aria-label="学习数据概览">' +
-        '<div class="stat-card"><span class="stat-icon i-red">' + icon("layers") + '</span><div><span>题库总量</span><strong>' + BANK.length + '</strong><small>道精选试题</small></div></div>' +
+        '<div class="stat-card"><span class="stat-icon i-red">' + icon("layers") + '</span><div><span>题库总量</span><strong>' + BANK.length + '</strong><small>课程 ' + COURSE_BANK.length + ' + 精讲 ' + SELF_BANK.length + '</small></div></div>' +
         '<div class="stat-card"><span class="stat-icon i-gold">' + icon("book") + '</span><div><span>知识手册</span><strong>' + NOTES.length + '</strong><small>个章节模块</small></div></div>' +
         '<div class="stat-card"><span class="stat-icon i-green">' + icon("target") + '</span><div><span>模拟考试</span><strong>' + C.paper.totalScore + '</strong><small>分 · 严格按蓝图</small></div></div>' +
         '<div class="stat-card"><span class="stat-icon i-ink">' + icon("bookmark") + '</span><div><span>待巩固错题</span><strong>' + wrong + '</strong><small>道 · 自动收录解析</small></div></div>' +
@@ -298,7 +323,7 @@
         '<div class="section-head compact"><div><span class="section-kicker">STUDY LOOP</span><h2>三步，把每次模考变成提分</h2></div></div>' +
         '<div class="loop-grid">' +
           '<article class="loop-card"><span class="loop-no">01</span><div class="loop-icon">' + icon("spark") + '</div><h3>随机组卷 · 限时自测</h3><p>严格按蓝图抽题，交卷前不显示答案。建议先独立完成，再查看结果。</p></article>' +
-          '<article class="loop-card"><span class="loop-no">02</span><div class="loop-icon">' + icon("alert") + '</div><h3>逐题解析 · 错题归档</h3><p>答错或未答的题自动进入错题本，记录你的上次选项，并给出正确答案与考点解析。</p></article>' +
+          '<article class="loop-card"><span class="loop-no">02</span><div class="loop-icon">' + icon("alert") + '</div><h3>回看解析 · 错题归档</h3><p>答错或未答的题自动进入错题本，记录你的上次选项，并给出正确答案、教材出处或考点解析。</p></article>' +
           '<article class="loop-card"><span class="loop-no">03</span><div class="loop-icon">' + icon("refresh") + '</div><h3>回炉重练 · 数据追踪</h3><p>回到知识手册查漏补缺，再重练错题。学习报告按章节记录正确率，帮你找到薄弱环节。</p></article>' +
         '</div>' +
       '</section>' +
@@ -325,7 +350,9 @@
       return '<section class="ks-section"><div class="ks-number">' + pad(i + 1) + '</div><div class="ks-content"><h4>' + esc(sec.title) + '</h4><ul>' + (sec.points || []).map(function (pt) { return '<li>' + esc(pt) + '</li>'; }).join("") + '</ul></div></section>';
     }).join("");
     var must = (note.mustKnow || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join("");
-    var chapterPool = BANK.filter(function (q) { return q.chapter === row.id; }).length;
+    var coursePool = COURSE_BANK.filter(function (q) { return q.chapter === row.id; }).length;
+    var selfPool = SELF_BANK.filter(function (q) { return q.chapter === row.id; }).length;
+    var chapterPool = coursePool + selfPool;
     return '<div class="view page handbook-view">' +
       '<header class="page-head"><div><span class="section-kicker">KNOWLEDGE HANDBOOK</span><h1>知识手册</h1><p>先搭框架，再记细节。按教材目录整理导论与十七章的核心知识点，点击左侧章节即可切换。</p></div><div class="page-head-chip">' + icon("book") + '<span><b>' + NOTES.length + '</b> 个模块 · 紧扣2023年版</span></div></header>' +
       '<div class="handbook-layout">' +
@@ -336,7 +363,7 @@
               '<div class="knowledge-tags"><span class="chapter-pill">' + esc(row.label) + (row.alias ? ' <small>' + esc(row.alias) + '</small>' : '') + '</span><span class="weight-pill">考试权重 ' + row.weight + '%</span></div>' +
               '<h2>' + esc(row.title) + '</h2>' +
               '<p class="overview">' + esc(note.overview) + '</p>' +
-              '<div class="draw-rule"><span>本章一张卷随机抽取</span><b class="s">单选 ' + row.s + '</b><b class="m">多选 ' + row.m + '</b><b class="j">判断 ' + row.j + '</b><em>题库现有 ' + chapterPool + ' 题</em></div>' +
+              '<div class="draw-rule"><span>本章一张卷随机抽取</span><b class="s">单选 ' + row.s + '</b><b class="m">多选 ' + row.m + '</b><b class="j">判断 ' + row.j + '</b><em>本章题库 ' + chapterPool + ' 题（课程 ' + coursePool + ' · 精讲 ' + selfPool + '）</em></div>' +
             '</header>' +
             '<div class="knowledge-body"><div class="kb-title"><h3>章节知识图谱</h3><span>' + (note.sections || []).length + ' 个板块</span></div><div class="knowledge-sections">' + sections + '</div></div>' +
             '<aside class="must-know"><div class="must-head"><span class="must-symbol">' + icon("spark") + '</span><div><strong>考前速记</strong><small>MUST REMEMBER</small></div></div><ul>' + must + '</ul></aside>' +
@@ -373,14 +400,18 @@
   }
 
   function explanationHTML(q) {
-    return '<div class="explanation"><div class="explanation-head"><span class="explain-label">' + icon("spark") + '考点解析</span><span class="topic-tag">' + esc(q.topic || "") + '</span></div><p>' + esc(q.explanation) + '</p></div>';
+    var label = q.source === "course" ? "参考答案与教材出处" : "考点解析";
+    return '<div class="explanation' + (q.source === "course" ? " explanation-course" : "") + '"><div class="explanation-head"><span class="explain-label">' + icon("spark") + label + '</span><span class="topic-tag">' + esc(q.topic || "") + '</span></div><p>' + esc(q.explanation) + '</p></div>';
   }
 
   /* ------------------------------ 模拟考试 ------------------------------ */
 
   function beginExam() {
     try {
-      saved.activeExam = E.createExam(BANK, C);
+      var mode = normalizeBankMode(saved.preferences.bankMode);
+      saved.activeExam = E.createExam(activeBank(), C);
+      saved.activeExam.bankMode = mode;
+      saved.activeExam.bankLabel = BANK_LABELS[mode];
       persist();
       ui.resultExam = null;
       ui.view = "exam";
@@ -425,7 +456,7 @@
       }).join("") + '</div></div>';
     }).join("");
     return '<div class="view page exam-view">' +
-      '<div class="exam-topline"><div><span class="section-kicker">MOCK EXAM</span><h1>模拟考试 <span>随机组卷</span></h1></div><div class="exam-tools"><span class="timer">' + icon("clock") + '<span id="exam-timer">' + formatDuration((Date.now() - exam.startedAt) / 1000) + '</span></span><button type="button" class="btn btn-ghost btn-sm" data-action="exam-exit">' + icon("arrowLeft") + '暂存退出</button></div></div>' +
+      '<div class="exam-topline"><div><span class="section-kicker">MOCK EXAM</span><h1>模拟考试 <span>' + esc(exam.bankLabel || BANK_LABELS.course) + ' · 随机组卷</span></h1></div><div class="exam-tools"><span class="timer">' + icon("clock") + '<span id="exam-timer">' + formatDuration((Date.now() - exam.startedAt) / 1000) + '</span></span><button type="button" class="btn btn-ghost btn-sm" data-action="exam-exit">' + icon("arrowLeft") + '暂存退出</button></div></div>' +
       '<div class="exam-progressline"><span>已完成 <b>' + answered + '</b> / ' + total + ' 题</span><div class="exam-longbar"><i style="width:' + pct(answered, total) + '%"></i></div><span>满分 100 分</span></div>' +
       '<div class="exam-layout">' +
         '<div class="exam-main">' +
@@ -474,7 +505,7 @@
     if (!exam || exam.submitted) return;
     var unanswered = exam.questionIds.length - examAnsweredCount(exam);
     var flaggedCount = Object.keys(exam.flagged || {}).filter(function (id) { return exam.flagged[id]; }).length;
-    var body = '<p>交卷后将立即评分，并生成逐题解析。</p>' +
+    var body = '<p>交卷后将立即评分，并生成逐题回看与解析。</p>' +
       '<div class="modal-stats"><div><strong>' + examAnsweredCount(exam) + '</strong><span>已作答</span></div><div><strong>' + unanswered + '</strong><span>未作答</span></div><div><strong>' + flaggedCount + '</strong><span>已标记</span></div></div>' +
       (unanswered ? '<p class="modal-warn">' + icon("alert") + '还有 ' + unanswered + ' 题未作答。未答题按错误计分，并自动收入错题本。</p>' : '<p class="modal-ok">' + icon("check") + '所有题目均已作答，可以放心交卷。</p>') +
       '<p class="modal-muted">交卷后不能再修改本次答案。</p>';
@@ -505,7 +536,7 @@
   /* ------------------------------ 练习模式 ------------------------------ */
 
   function poolFor(filter) {
-    return BANK.filter(function (q) {
+    return activeBank().filter(function (q) {
       return (!filter.chapter || filter.chapter === "all" || q.chapter === filter.chapter) &&
         (!filter.type || filter.type === "all" || q.type === filter.type);
     });
@@ -527,7 +558,8 @@
       correctCount: 0, wrongCount: 0, answered: 0, finished: false,
       origin: opts.origin || "practice",
       filter: { chapter: opts.chapter || "all", type: opts.type || "all", count: String(opts.count || "20") },
-      label: opts.label || ""
+      label: opts.label || "",
+      bankMode: opts.ids ? null : normalizeBankMode(saved.preferences.bankMode)
     };
     if (opts.ids) ui.practice.originIds = opts.ids.slice();
     ui.view = "practice";
@@ -553,6 +585,7 @@
     var available = practiceSetupSummary();
     return '<div class="view page practice-view">' +
       '<header class="page-head"><div><span class="section-kicker">FOCUSED PRACTICE</span><h1>章节练习</h1><p>自己选范围，练完立即看解析。答错的题会自动进入错题本；与正式模考不同，这里每道题确认后即可查看答案。</p></div><div class="page-head-chip">' + icon("pencil") + '<span>即时反馈 · 自动归错</span></div></header>' +
+      '<div class="practice-bank-line">' + bankSwitchHTML("bank-switch-light") + '<span class="bank-switch-note">' + (normalizeBankMode(saved.preferences.bankMode) === "course" ? '课程原题库提供答案与教材页码；需要逐题精讲可切换“精讲巩固题库”。' : normalizeBankMode(saved.preferences.bankMode) === "self" ? '精讲巩固题库的282道题均配有详细考点解析。' : '混合题库合并两套题，每次从当前总题库按蓝图随机抽取。') + '</span></div>' +
       '<div class="practice-setup-grid">' +
         '<section class="setup-card">' +
           '<div class="setup-title"><span class="setup-step">STEP 01</span><h2>定制本次练习</h2></div>' +
@@ -561,7 +594,7 @@
           '<div class="pool-preview"><div><span>当前范围可抽取</span><strong>' + available + '<small> 道</small></strong></div><div class="pool-note">' + (available ? '实际出题数取“本次题量”与可抽题量中的较小值，题目顺序随机。' : '这个筛选组合下暂无题目，可能是该章按蓝图不设多选题。') + '</div></div>' +
           '<button type="button" class="btn btn-primary btn-lg btn-block" data-action="start-practice"' + (available ? '' : ' disabled') + '>' + icon("spark") + '开始随机练习' + icon("arrowRight") + '</button>' +
         '</section>' +
-        '<aside class="practice-guide"><span class="section-kicker">HOW IT WORKS</span><h2>练习，不止于对答案</h2><ol class="guide-list"><li><span>1</span><div><strong>先选后确认</strong><p>单选、判断选一个；多选可选多个。多选题同样采用“多选、少选、错选均不得分”。</p></div></li><li><span>2</span><div><strong>即时反馈</strong><p>确认后立刻标出正误、正确答案与考点解析。</p></div></li><li><span>3</span><div><strong>错题留痕</strong><p>答错自动收入错题本，下次可以在错题本里集中重练。</p></div></li></ol></aside>' +
+        '<aside class="practice-guide"><span class="section-kicker">HOW IT WORKS</span><h2>练习，不止于对答案</h2><ol class="guide-list"><li><span>1</span><div><strong>先选后确认</strong><p>单选、判断选一个；多选可选多个。多选题同样采用“多选、少选、错选均不得分”。</p></div></li><li><span>2</span><div><strong>即时反馈</strong><p>确认后立刻标出正误、正确答案与教材出处或考点解析。</p></div></li><li><span>3</span><div><strong>错题留痕</strong><p>答错自动收入错题本，下次可以在错题本里集中重练。</p></div></li></ol></aside>' +
       '</div>' +
     '</div>';
   }
@@ -594,7 +627,7 @@
       var canRemove = p.origin === "wrong" && p.isCorrect && saved.wrongBook[q.id];
       feedback = '<div class="feedback ' + (p.isCorrect ? "ok" : "bad") + '">' +
         '<div class="feedback-head"><div class="feedback-title">' + icon(p.isCorrect ? "check" : "close") + (p.isCorrect ? "回答正确" : "回答错误") + '</div><div class="feedback-answers"><span>你的答案 <b>' + esc(answerLabel(q, selected)) + '</b></span><span>正确答案 <b>' + esc(answerLabel(q, q.answer)) + '</b></span></div></div>' +
-        '<div class="explanation"><div class="explanation-head"><span class="explain-label">' + icon("spark") + '考点解析</span><span class="topic-tag">' + esc(q.topic || "") + '</span></div><p>' + esc(q.explanation) + '</p></div>' +
+        explanationHTML(q) +
         (p.isCorrect ? '' : '<div class="wrong-note">' + icon("bookmark") + '本题已收入错题本，之后可以在错题本中集中重练。</div>') +
         (canRemove ? '<button type="button" class="btn btn-ghost btn-sm mastered-btn" data-action="remove-wrong" data-qid="' + q.id + '">' + icon("check") + '已经掌握，移出错题本</button>' : '') +
       '</div>';
@@ -628,7 +661,7 @@
     var isWrongMode = p.origin === "wrong" || p.origin === "result";
     return '<div class="view page practice-view"><div class="summary-card">' +
       '<div class="summary-art"><div class="score-ring big" style="--p:' + accuracy + '"><div><strong>' + accuracy + '<small>%</small></strong><span>本次正确率</span></div></div></div>' +
-      '<div class="summary-copy"><span class="section-kicker">PRACTICE COMPLETE</span><h1>' + rating + '</h1><p>本次练习完成 ' + total + ' 道题，答对 ' + p.correctCount + ' 道，答错 ' + p.wrongCount + ' 道。' + (p.wrongCount ? '错题已经收入错题本，并附有解析。' : '全部答对，继续保持！') + '</p>' +
+      '<div class="summary-copy"><span class="section-kicker">PRACTICE COMPLETE</span><h1>' + rating + '</h1><p>本次练习完成 ' + total + ' 道题，答对 ' + p.correctCount + ' 道，答错 ' + p.wrongCount + ' 道。' + (p.wrongCount ? '错题已经收入错题本，并附有参考答案与出处或详细解析。' : '全部答对，继续保持！') + '</p>' +
       '<div class="summary-stats"><div><span>答对</span><strong class="good">' + p.correctCount + '</strong></div><div><span>答错</span><strong class="bad">' + p.wrongCount + '</strong></div><div><span>完成题量</span><strong>' + total + '</strong></div></div>' +
       '<div class="summary-actions"><button type="button" class="btn btn-primary" data-action="practice-again">' + icon("refresh") + '再练一组</button>' + (isWrongMode ? '<button type="button" class="btn btn-outline" data-nav="wrong">' + icon("bookmark") + '返回错题本</button>' : '<button type="button" class="btn btn-outline" data-action="practice-setup">' + icon("pencil") + '更换练习范围</button>') + '<button type="button" class="btn btn-ghost" data-nav="handbook">' + icon("book") + '回到知识手册</button></div>' +
       '</div></div></div>';
@@ -665,9 +698,9 @@
         '<div class="wrong-body">' + optionsReviewHTML(q, rec.lastSelected, "review") + '<div class="answer-compare"><span>上次选择 <b class="bad">' + esc(answerLabel(q, rec.lastSelected)) + '</b></span><span>正确答案 <b class="good">' + esc(answerLabel(q, q.answer)) + '</b></span></div>' + explanationHTML(q) + '<div class="wrong-actions"><button type="button" class="btn btn-primary btn-sm" data-action="retry-one" data-qid="' + q.id + '">' + icon("refresh") + '重做本题</button><button type="button" class="btn btn-ghost btn-sm btn-text-danger" data-action="remove-wrong" data-qid="' + q.id + '">' + icon("check") + '已掌握，移出错题本</button></div></div>' +
       '</details>';
     }).join("");
-    var empty = '<div class="empty-state"><div class="empty-icon">' + icon("bookmark") + '</div><h2>' + (all.length ? '当前筛选下没有错题' : '错题本还是空的') + '</h2><p>' + (all.length ? '换一个章节或题型筛选试试。' : '去完成一场模拟考试或章节练习，答错的题会自动归档在这里，并附上你的上次答案和考点解析。') + '</p><div class="empty-actions">' + (all.length ? '<button type="button" class="btn btn-outline" data-action="reset-wrong-filter">查看全部错题</button>' : '<button type="button" class="btn btn-primary" data-action="start-exam">' + icon("spark") + '开始模拟考试</button><button type="button" class="btn btn-outline" data-nav="practice">' + icon("pencil") + '去章节练习</button>') + '</div></div>';
+    var empty = '<div class="empty-state"><div class="empty-icon">' + icon("bookmark") + '</div><h2>' + (all.length ? '当前筛选下没有错题' : '错题本还是空的') + '</h2><p>' + (all.length ? '换一个章节或题型筛选试试。' : '去完成一场模拟考试或章节练习，答错的题会自动归档在这里，并附上你的上次答案、正确答案与解析。') + '</p><div class="empty-actions">' + (all.length ? '<button type="button" class="btn btn-outline" data-action="reset-wrong-filter">查看全部错题</button>' : '<button type="button" class="btn btn-primary" data-action="start-exam">' + icon("spark") + '开始模拟考试</button><button type="button" class="btn btn-outline" data-nav="practice">' + icon("pencil") + '去章节练习</button>') + '</div></div>';
     return '<div class="view page wrong-view">' +
-      '<header class="page-head"><div><span class="section-kicker">MISTAKE NOTEBOOK</span><h1>错题本 <span class="count-bubble">' + all.length + '</span></h1><p>错题不是负担，而是下一次提分的路线图。这里保留你的错误选项、正确答案与考点解析，可单题重做，也可集中重练。</p></div><div class="page-head-chip">' + icon("bookmark") + '<span>自动收录 · 本地保存</span></div></header>' +
+      '<header class="page-head"><div><span class="section-kicker">MISTAKE NOTEBOOK</span><h1>错题本 <span class="count-bubble">' + all.length + '</span></h1><p>错题不是负担，而是下一次提分的路线图。这里保留你的错误选项、正确答案、教材出处或考点解析，可单题重做，也可集中重练。</p></div><div class="page-head-chip">' + icon("bookmark") + '<span>自动收录 · 本地保存</span></div></header>' +
       (all.length ? '<div class="wrong-toolbar"><div class="wrong-filters"><label>' + icon("layers") + '<select id="wrong-chapter" class="select select-sm" aria-label="按章节筛选错题">' + chapterOptions + '</select></label><label>' + icon("book") + '<select id="wrong-type" class="select select-sm" aria-label="按题型筛选错题">' + typeOptions + '</select></label><span class="filter-count">显示 <b>' + list.length + '</b> / ' + all.length + ' 题</span></div><div class="wrong-toolbar-actions"><button type="button" class="btn btn-primary" data-action="start-wrong-practice"' + (filteredIds.length ? '' : ' disabled') + '>' + icon("refresh") + '开始重练（' + filteredIds.length + '）</button><button type="button" class="btn btn-ghost btn-sm" data-action="reset-wrong-filter">重置筛选</button><button type="button" class="btn btn-ghost btn-sm btn-text-danger" data-action="clear-wrong">' + icon("trash") + '清空错题本</button></div></div>' : '') +
       (list.length ? '<div class="wrong-list">' + cards + '</div><div class="list-end">' + icon("check") + '已显示出全部错题，共 ' + list.length + ' 道</div>' : empty) +
     '</div>';
@@ -778,7 +811,7 @@
       '<section class="result-hero"><div class="result-left"><span class="eyebrow-light"><span></span>模拟考试报告 · ' + fullDate(exam.submittedAt) + '</span><div class="result-title-row"><div class="score-ring result-ring" style="--p:' + r.score + '"><div><strong>' + r.score + '</strong><span>分</span></div></div><div><h1>' + rating.title + '</h1><p>' + rating.text + '</p></div></div><div class="result-actions"><button type="button" class="btn btn-gold" data-action="new-exam">' + icon("refresh") + '再组一套题' + icon("arrowRight") + '</button><button type="button" class="btn btn-hero-ghost" data-action="retry-result-mistakes"' + (mistakeItems.length ? '' : ' disabled') + '>' + icon("pencil") + '重练本次错题（' + mistakeItems.length + '）</button><button type="button" class="btn btn-hero-link" data-nav="report">查看学习报告' + icon("arrowRight") + '</button></div></div>' +
       '<div class="result-numbers"><div><span>满分</span><strong>100</strong></div><div><span>答对</span><strong>' + r.correctCount + '</strong></div><div><span>答错</span><strong>' + r.wrongCount + '</strong></div><div><span>未作答</span><strong>' + r.unanswered + '</strong></div><div><span>用时</span><strong>' + formatDuration(exam.elapsedSec) + '</strong></div></div></section>' +
       '<section class="result-types">' + typeSummary + '</section>' +
-      '<div class="review-header"><div><span class="section-kicker">QUESTION REVIEW</span><h2>逐题精讲</h2><p>错题已自动收进错题本。绿色为正确答案，红色为你的错误选择；每题都附有考点解析。</p></div><div class="filter-tabs" role="tablist" aria-label="筛选解析">' + tabs + '</div></div>' +
+      '<div class="review-header"><div><span class="section-kicker">QUESTION REVIEW</span><h2>逐题回看</h2><p>错题已自动收进错题本。绿色为正确答案，红色为你的错误选择；每题均有参考答案与出处，精讲题库附详细考点解析。</p></div><div class="filter-tabs" role="tablist" aria-label="筛选解析">' + tabs + '</div></div>' +
       '<div class="review-list" id="review-list">' + (shown.length ? reviewCards : reviewEmpty) + '</div>' +
       '<div class="result-bottom"><button type="button" class="btn btn-outline" data-action="new-exam">' + icon("refresh") + '再组一套新题</button><button type="button" class="btn btn-ghost" data-nav="home">' + icon("home") + '返回首页</button></div>' +
     '</div>';
@@ -849,6 +882,13 @@
     }
     var action = el.dataset.action;
     switch (action) {
+      case "set-bank":
+        saved.preferences.bankMode = normalizeBankMode(el.dataset.bank);
+        persist();
+        if (ui.view === "practice") ui.practice = null;
+        render();
+        toast("抽题来源已切换为“" + BANK_LABELS[saved.preferences.bankMode] + "”");
+        break;
       case "start-exam": beginExam(); break;
       case "resume-exam": if (saved.activeExam && !saved.activeExam.submitted) { ui.view = "exam"; render(); window.scrollTo(0, 0); } break;
       case "new-exam":

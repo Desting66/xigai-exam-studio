@@ -147,6 +147,24 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
 .hero-proof { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 26px; color: rgba(255, 239, 213, .7); font-size: 12px; }
 .hero-proof span { display: inline-flex; align-items: center; gap: 6px; }
 .hero-proof .icon { color: #edc580; width: 15px; height: 15px; }
+.bank-switch { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 15px; max-width: 100%; }
+.bank-switch-label { padding: 0 7px; font-size: 10.5px; font-weight: 650; letter-spacing: .05em; white-space: nowrap; }
+.bank-switch button { border: 0; border-radius: 11px; padding: 7px 10px; font-family: inherit; font-size: 11.5px; font-weight: 650; cursor: pointer; white-space: nowrap; transition: background .16s, color .16s, box-shadow .16s; }
+.bank-switch button b { font-family: Georgia, serif; font-size: 11px; margin-left: 2px; opacity: .8; }
+.bank-switch-dark { margin: 0 0 22px; background: rgba(31, 7, 11, .32); border: 1px solid rgba(255, 226, 179, .17); }
+.bank-switch-dark .bank-switch-label { color: rgba(255, 235, 208, .56); }
+.bank-switch-dark button { color: rgba(255, 238, 215, .75); background: transparent; }
+.bank-switch-dark button:hover { color: #fff3df; background: rgba(255,255,255,.07); }
+.bank-switch-dark button.active { color: #44161c; background: linear-gradient(135deg, #ffe4ae, #f1c679); box-shadow: 0 5px 13px rgba(21, 6, 9, .24); }
+.bank-switch-light { background: #eee1d1; border: 1px solid #e7d7c3; }
+.bank-switch-light .bank-switch-label { color: #8f7768; }
+.bank-switch-light button { color: #7d685a; }
+.bank-switch-light button:hover { color: #8f2832; background: rgba(255,250,242,.65); }
+.bank-switch-light button.active { color: #7c1e29; background: #fffaf2; box-shadow: 0 4px 11px rgba(78, 46, 29, .12); }
+.practice-bank-line { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin: -8px 0 19px; }
+.bank-switch-note { color: #8d796d; font-size: 11.5px; line-height: 1.75; }
+.explanation-course { background: #f7f3ec; border: 1px dashed #e2d2bd; }
+.explanation-course .explain-label { color: #775b3f; }
 .hero-art { position: relative; min-height: 438px; display: flex; align-items: center; justify-content: center; z-index: 2; }
 .orbit { position: absolute; border-radius: 50%; border: 1px solid rgba(255, 222, 166, .17); pointer-events: none; }
 .orbit-a { width: 420px; height: 420px; }
@@ -807,6 +825,9 @@ body.modal-open { overflow: hidden; }
   .hero-title { font-size: clamp(39px, 11vw, 55px); margin-top: 18px; margin-bottom: 16px; }
   .hero-lead { font-size: 13.5px; line-height: 1.85; margin-bottom: 22px; }
   .hero-actions { align-items: stretch; flex-direction: column; }
+  .bank-switch { width: 100%; justify-content: flex-start; }
+  .bank-switch button { flex: 1 1 auto; padding-left: 8px; padding-right: 8px; font-size: 11px; }
+  .bank-switch-label { width: 100%; padding: 3px 5px 1px; }
   .hero-actions .btn { width: 100%; }
   .hero-proof { gap: 7px 12px; font-size: 10.5px; margin-top: 20px; }
   .hero-art { min-height: 323px; margin: 4px -8px -7px; }
